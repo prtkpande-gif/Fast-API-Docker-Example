@@ -1,0 +1,45 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: fastapi-stack
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - component: redis
+            files: '{02-redis-configmap.yaml,03-redis-deployment.yaml,04-redis-service.yaml}'
+          - component: fastapi
+            files: '{05-fastapi-configmap.yaml,06-fastapi-deployment.yaml,07-fastapi-service.yaml,08-ingress.yaml,09-hpa.yaml,10-network-policy.yaml}'
+  template:
+    metadata:
+      name: '{{.component}}'
+      labels:
+        app.kubernetes.io/part-of: fastapi-stack
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/rhumbert1/Fast-API-Docker-Example.git
+        targetRevision: main
+        path: k8s-specifications
+        directory:
+          include: '{{.files}}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: fastapi-app
+      # Only matches in the fastapi app; harmless in the redis app
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          name: fastapi-app
+          jsonPointers:
+            - /spec/replicas
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - RespectIgnoreDifferences=true
